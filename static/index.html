@@ -45,13 +45,34 @@ document.getElementById("build").addEventListener("click",async()=>{
  </div>
  <p class="signal-note" id="smcStatus">Waiting for chart candles...</p>
 </div>`;
-  s=s.replace('<div class="analysis"><h2>Market Structure Analysis</h2>',smcHtml+'\\n<div class="analysis"><h2>Market Structure Analysis</h2>');
+  s=s.replace('
+<div class="analysis" id="smcPanel">
+ <h2>✦ Smart Money Concepts · ICT Analysis</h2>
+ <p class="signal-note">Rule-based estimates for the selected pair and timeframe; not guaranteed signals.</p>
+ <div class="controls">
+  <label><input type="checkbox" id="showOB" checked> Order Blocks</label>
+  <label><input type="checkbox" id="showFVG" checked> Fair Value Gaps</label>
+  <label><input type="checkbox" id="showLiquidity" checked> Liquidity</label>
+  <label><input type="checkbox" id="showPD" checked> Premium / Discount</label>
+ </div>
+ <div class="backtest-grid">
+  <div class="backtest-stat"><div class="label">ORDER BLOCK</div><div class="value" id="smcOB">Scanning...</div></div>
+  <div class="backtest-stat"><div class="label">FAIR VALUE GAP</div><div class="value" id="smcFVG">Scanning...</div></div>
+  <div class="backtest-stat"><div class="label">LIQUIDITY</div><div class="value" id="smcLiquidity">Scanning...</div></div>
+  <div class="backtest-stat"><div class="label">PREMIUM / DISCOUNT</div><div class="value" id="smcPD">Scanning...</div></div>
+ </div>
+ <p class="signal-note" id="smcStatus">Waiting for chart candles...</p>
+</div>\n<div class="analysis"><h2>Market Structure Analysis</h2>',smcHtml+'\\n<div class="analysis"><h2>Market Structure Analysis</h2>');
   const extra=`
   <div class="backtest-stat"><div class="label">EXPECTANCY / TRADE</div><div class="value" id="btExpectancy">--</div></div>
   <div class="backtest-stat"><div class="label">RECOVERY FACTOR</div><div class="value" id="btRecoveryFactor">--</div></div>
   <div class="backtest-stat"><div class="label">BEST TRADE</div><div class="value buy" id="btBestTrade">--</div></div>
   <div class="backtest-stat"><div class="label">WORST TRADE</div><div class="value sell" id="btWorstTrade">--</div></div>`;
-  s=s.replace('<div class="backtest-stat"><div class="label">RISK / REWARD USED</div><div class="value" id="btRiskReward">--</div></div>','<div class="backtest-stat"><div class="label">RISK / REWARD USED</div><div class="value" id="btRiskReward">--</div></div>'+extra);
+  s=s.replace('<div class="backtest-stat"><div class="label">RISK / REWARD USED</div><div class="value" id="btRiskReward">--</div></div>
+  <div class="backtest-stat"><div class="label">EXPECTANCY / TRADE</div><div class="value" id="btExpectancy">--</div></div>
+  <div class="backtest-stat"><div class="label">RECOVERY FACTOR</div><div class="value" id="btRecoveryFactor">--</div></div>
+  <div class="backtest-stat"><div class="label">BEST TRADE</div><div class="value buy" id="btBestTrade">--</div></div>
+  <div class="backtest-stat"><div class="label">WORST TRADE</div><div class="value sell" id="btWorstTrade">--</div></div>','<div class="backtest-stat"><div class="label">RISK / REWARD USED</div><div class="value" id="btRiskReward">--</div></div>'+extra);
   const smcJs=`
 let smcLines=[];
 function clearSMCLines(){smcLines.forEach(x=>{try{series.removePriceLine(x)}catch(e){}});smcLines=[]}
@@ -79,10 +100,40 @@ function updateSMC(){
 }
 ["showOB","showFVG","showLiquidity","showPD"].forEach(id=>document.getElementById(id).addEventListener("change",updateSMC));
 `;
-  s=s.replace('function updateStructure(){',smcJs+'\\nfunction updateStructure(){');
-  s=s.replace('function updateStructure(){const m=detectStructure(candles);series.setMarkers(m);','function updateStructure(){const m=detectStructure(candles);series.setMarkers(m);updateSMC();');
-  s=s.replace('"btEndingBalance","btRiskReward"','"btEndingBalance","btRiskReward","btExpectancy","btRecoveryFactor","btBestTrade","btWorstTrade"');
-  const needle='document.getElementById("btRiskReward").textContent="1 : "+s.rr;';
+  s=s.replace('
+let smcLines=[];
+function clearSMCLines(){smcLines.forEach(x=>{try{series.removePriceLine(x)}catch(e){}});smcLines=[]}
+function addSMCLine(price,color,title){if(Number.isFinite(price)&&price>0)smcLines.push(series.createPriceLine({price,color,lineWidth:2,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title}))}
+function updateSMC(){
+ if(!candles||candles.length<10)return;
+ clearSMCLines();
+ const d=candles,last=d[d.length-1],recent=d.slice(-80);
+ const obOn=document.getElementById("showOB").checked,fvgOn=document.getElementById("showFVG").checked,liqOn=document.getElementById("showLiquidity").checked,pdOn=document.getElementById("showPD").checked;
+ let bullOB=null,bearOB=null,bullFVG=null,bearFVG=null;
+ const avgBody=recent.reduce((a,c)=>a+Math.abs(c.close-c.open),0)/recent.length;
+ for(let i=Math.max(2,d.length-35);i<d.length-1;i++){const c=d[i],n=d[i+1];if(!bullOB&&c.close<c.open&&n.close>n.open&&n.close-c.open>avgBody*1.4)bullOB={low:c.low,high:c.open};if(!bearOB&&c.close>c.open&&n.close<n.open&&c.open-n.close>avgBody*1.4)bearOB={low:c.open,high:c.high}}
+ for(let i=Math.max(2,d.length-35);i<d.length;i++){if(d[i].low>d[i-2].high)bullFVG={low:d[i-2].high,high:d[i].low};if(d[i].high<d[i-2].low)bearFVG={low:d[i].high,high:d[i-2].low}}
+ const hi=Math.max(...recent.map(c=>c.high)),lo=Math.min(...recent.map(c=>c.low)),mid=(hi+lo)/2;
+ const equalHigh=recent.slice(-20).filter(c=>Math.abs(c.high-hi)/hi<.0015).length>=2,equalLow=recent.slice(-20).filter(c=>Math.abs(c.low-lo)/lo<.0015).length>=2;
+ if(obOn){if(bullOB){addSMCLine(bullOB.low,"#22c993","Bullish OB low");addSMCLine(bullOB.high,"#22c993","Bullish OB high")}if(bearOB){addSMCLine(bearOB.low,"#ef5350","Bearish OB low");addSMCLine(bearOB.high,"#ef5350","Bearish OB high")}}
+ if(fvgOn){if(bullFVG){addSMCLine(bullFVG.low,"#66d9ff","Bullish FVG low");addSMCLine(bullFVG.high,"#66d9ff","Bullish FVG high")}if(bearFVG){addSMCLine(bearFVG.low,"#c084fc","Bearish FVG low");addSMCLine(bearFVG.high,"#c084fc","Bearish FVG high")}}
+ if(liqOn){if(equalHigh)addSMCLine(hi,"#ffca62","Equal High liquidity");if(equalLow)addSMCLine(lo,"#ffca62","Equal Low liquidity")}
+ if(pdOn)addSMCLine(mid,"#ffb74d","Equilibrium 50%");
+ document.getElementById("smcOB").textContent=bullOB?"Bullish "+formatPrice(bullOB.low)+"–"+formatPrice(bullOB.high):bearOB?"Bearish "+formatPrice(bearOB.low)+"–"+formatPrice(bearOB.high):"No recent zone";
+ document.getElementById("smcFVG").textContent=bullFVG?"Bullish "+formatPrice(bullFVG.low)+"–"+formatPrice(bullFVG.high):bearFVG?"Bearish "+formatPrice(bearFVG.low)+"–"+formatPrice(bearFVG.high):"No recent gap";
+ document.getElementById("smcLiquidity").textContent=(equalHigh?"Equal Highs":"")+(equalHigh&&equalLow?" · ":"")+(equalLow?"Equal Lows":"")||"No clear equal levels";
+ document.getElementById("smcPD").textContent=last.close>mid?"Premium":last.close<mid?"Discount":"Equilibrium";
+ document.getElementById("smcStatus").textContent=currentPair+" · "+currentTimeframe.toUpperCase()+" · recent 80-candle range";
+}
+["showOB","showFVG","showLiquidity","showPD"].forEach(id=>document.getElementById(id).addEventListener("change",updateSMC));
+\nfunction updateStructure(){',smcJs+'\\nfunction updateStructure(){');
+  s=s.replace('function updateStructure(){const m=detectStructure(candles);series.setMarkers(m);updateSMC();','function updateStructure(){const m=detectStructure(candles);series.setMarkers(m);updateSMC();');
+  s=s.replace('"btEndingBalance","btRiskReward","btExpectancy","btRecoveryFactor","btBestTrade","btWorstTrade"','"btEndingBalance","btRiskReward","btExpectancy","btRecoveryFactor","btBestTrade","btWorstTrade"');
+  const needle='document.getElementById("btRiskReward").textContent="1 : "+s.rr;
+document.getElementById("btExpectancy").textContent=trades.length?((net/trades.length)>=0?"+":"")+money(net/trades.length)+" USDT":"--";
+document.getElementById("btRecoveryFactor").textContent=maxDD>0?(net/((maxDD/100)*peak)).toFixed(2):net>0?"∞":"--";
+document.getElementById("btBestTrade").textContent=trades.length?"+"+money(Math.max(...trades.map(t=>t.pnl)))+" USDT":"--";
+document.getElementById("btWorstTrade").textContent=trades.length?money(Math.min(...trades.map(t=>t.pnl)))+" USDT":"--";';
   const metrics=`
 document.getElementById("btExpectancy").textContent=trades.length?((net/trades.length)>=0?"+":"")+money(net/trades.length)+" USDT":"--";
 document.getElementById("btRecoveryFactor").textContent=maxDD>0?(net/((maxDD/100)*peak)).toFixed(2):net>0?"∞":"--";
